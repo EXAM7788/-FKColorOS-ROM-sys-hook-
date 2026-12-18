@@ -7,8 +7,6 @@ on:
 jobs:
   apk:
     runs-on: ubuntu-latest
-    env:
-      ANDROID_SDK_ROOT: /opt/android-sdk
     steps:
       - uses: actions/checkout@v4
 
@@ -17,26 +15,28 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Android SDK cmdline-tools
+      - name: Install Android SDK packages
         run: |
           set -e
-          ZIP=commandlinetools-linux-11076708_latest.zip
-          curl -fsSL -o /tmp/cmdline.zip "https://dl.google.com/android/repository/$ZIP"
-          mkdir -p "$ANDROID_SDK_ROOT/cmdline-tools"
-          unzip -q /tmp/cmdline.zip -d "$ANDROID_SDK_ROOT/cmdline-tools"
-          mv "$ANDROID_SDK_ROOT/cmdline-tools/cmdline-tools" "$ANDROID_SDK_ROOT/cmdline-tools/latest"
-          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
-          "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-35" "build-tools;35.0.0" >/dev/null
-          echo "$ANDROID_SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
-          echo "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
-        with:
-          gradle-version: '8.7'
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "SDK=$SDK"
+          SDKM=$(find "$SDK" -name sdkmanager -type f 2>/dev/null | head -1)
+          if [ -z "$SDKM" ]; then
+            Z=commandlinetools-linux-11076708_latest.zip
+            curl -fsSL -o /tmp/c.zip "https://dl.google.com/android/repository/$Z"
+            mkdir -p "$SDK/cmdline-tools"
+            unzip -q /tmp/c.zip -d "$SDK/cmdline-tools"
+            mv "$SDK/cmdline-tools/cmdline-tools" "$SDK/cmdline-tools/latest"
+            SDKM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          echo "SDKM=$SDKM"
+          yes | "$SDKM" --sdk_root="$SDK" --licenses >/dev/null 2>&1 || true
+          "$SDKM" --sdk_root="$SDK" "platforms;android-35" "build-tools;35.0.0" >/dev/null
 
       - name: Build debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
